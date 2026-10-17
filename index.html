@@ -1,0 +1,640 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+</head>
+<body>
+<title>Perito Kids CSI Run</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Stencil+One&family=Saira+Condensed:wght@600;800&family=Nunito:wght@600;800;900&display=swap">
+<style>
+/* Layout: one-screen portrait game column — HUD, scene, evidence tray, actions; overlays for start / win / time-up */
+:root{
+  --ink:#0A0C10;          /* noite / fundo */
+  --panel:#141920;        /* painéis */
+  --panel-2:#1C232C;
+  --line:#2C3440;
+  --tape:#FFC72C;         /* fita de isolamento */
+  --tape-deep:#D9A400;
+  --text:#F2F4F7;
+  --muted:#9AA6B5;
+  --uv:#4DB8FF;           /* luz forense (dicas) */
+  --alert:#FF5A4E;
+  --ok:#3DDC84;
+  --f-stencil:'Saira Stencil One','Arial Black',Impact,sans-serif;
+  --f-cond:'Saira Condensed','Arial Narrow',sans-serif;
+  --f-body:'Nunito',system-ui,-apple-system,sans-serif;
+  color-scheme:dark;
+}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--ink);color:var(--text);font-family:var(--f-body);overflow:hidden;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+button:focus-visible{outline:3px solid var(--uv);outline-offset:3px}
+
+.tape-bg{background:repeating-linear-gradient(-45deg,var(--tape) 0 14px,var(--ink) 14px 28px)}
+
+.app{height:100%;max-width:560px;margin:0 auto;display:flex;flex-direction:column;gap:10px;
+  padding-block:10px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+
+/* HUD */
+.hud{display:flex;align-items:center;gap:10px}
+.badge{flex:none;width:52px;height:52px}
+.hud-title{flex:1;min-width:0;line-height:1}
+.hud-title small{display:block;font-family:var(--f-cond);font-weight:600;font-size:12px;letter-spacing:.14em;color:var(--muted);text-transform:uppercase}
+.hud-title b{font-family:var(--f-stencil);font-weight:400;font-size:26px;color:var(--tape);letter-spacing:.02em}
+.timer{flex:none;display:flex;align-items:center;gap:6px;background:var(--panel);border:2px solid var(--line);border-radius:12px;padding:6px 10px;
+  font-family:var(--f-cond);font-weight:800;font-size:24px;font-variant-numeric:tabular-nums}
+.timer svg{width:20px;height:20px}
+.timer.low{border-color:var(--alert);color:var(--alert);animation:blink 1s steps(2) infinite}
+@keyframes blink{50%{opacity:.55}}
+
+.progress{display:flex;align-items:center;gap:10px}
+.progress-label{font-family:var(--f-cond);font-weight:800;font-size:15px;letter-spacing:.08em;white-space:nowrap}
+.progress-label span{color:var(--tape);font-variant-numeric:tabular-nums}
+.bar{flex:1;height:14px;border-radius:99px;background:var(--panel);border:2px solid var(--line);overflow:hidden}
+.bar i{display:block;height:100%;width:0;transition:width .5s cubic-bezier(.3,1.4,.5,1)}
+
+/* Cena */
+.scene-wrap{flex:1;min-height:0;display:flex;justify-content:center;position:relative}
+.scene{height:100%;max-width:100%;aspect-ratio:400/444;border-radius:16px;border:2px solid var(--line);background:#0E1522;touch-action:manipulation;display:block}
+.ev{cursor:pointer}
+.ev .hit{fill:transparent}
+.ev.found{pointer-events:none}
+.ev.found use,.ev.found .art{filter:drop-shadow(0 0 4px rgba(255,199,44,.9))}
+.ev[data-id="digital"] .art{opacity:.42;transition:opacity .4s}
+.ev[data-id="digital"].found .art{opacity:1}
+.tape-path{pointer-events:none}
+.marker{animation:drop .45s cubic-bezier(.3,1.6,.5,1) both}
+@keyframes drop{from{transform:translateY(-30px);opacity:0}}
+.burst{fill:none;stroke:var(--tape);stroke-width:3;animation:burst .6s ease-out forwards;pointer-events:none}
+@keyframes burst{from{r:6;opacity:1}to{r:34;opacity:0}}
+.miss{fill:none;stroke:var(--alert);stroke-width:3;animation:miss .5s ease-out forwards;pointer-events:none}
+@keyframes miss{from{r:4;opacity:1}to{r:18;opacity:0}}
+.hint-ring{fill:rgba(77,184,255,.12);stroke:var(--uv);stroke-width:3;stroke-dasharray:6 5;pointer-events:none;animation:hint 1.1s ease-in-out 2}
+@keyframes hint{0%,100%{r:22}50%{r:34}}
+.tail{transform-box:fill-box;transform-origin:0% 100%;animation:wag .9s ease-in-out infinite alternate}
+@keyframes wag{from{transform:rotate(-14deg)}to{transform:rotate(16deg)}}
+.dog-hide{transition:transform .8s cubic-bezier(.3,1.5,.5,1);transform:translateY(46px)}
+.dog-hide.show{transform:translateY(-6px)}
+
+.toast{position:absolute;left:50%;bottom:10px;transform:translate(-50%,20px);opacity:0;pointer-events:none;
+  width:min(92%,380px);display:flex;gap:10px;align-items:flex-start;background:var(--panel);border:2px solid var(--tape);border-radius:14px;padding:10px 12px;
+  box-shadow:0 10px 30px rgba(0,0,0,.5);transition:transform .3s,opacity .3s}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+.toast .num{flex:none;width:34px;height:30px;background:var(--tape);color:var(--ink);font-family:var(--f-cond);font-weight:800;font-size:20px;
+  display:grid;place-items:center;clip-path:polygon(18% 0,82% 0,100% 100%,0 100%)}
+.toast b{display:block;font-family:var(--f-cond);font-weight:800;font-size:17px;letter-spacing:.03em;color:var(--tape);text-transform:uppercase}
+.toast p{margin:2px 0 0;font-size:14px;line-height:1.35;color:var(--text)}
+
+/* Bandeja de evidências */
+.tray{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+.slot{position:relative;aspect-ratio:1;max-width:100%;border-radius:12px;border:2px dashed var(--line);background:var(--panel);display:grid;place-items:center}
+.slot svg{width:66%;height:66%;filter:grayscale(1) brightness(.35);transition:filter .3s}
+.slot.found{border-style:solid;border-color:var(--tape);background:var(--panel-2)}
+.slot.found svg{filter:none}
+.slot .chk{position:absolute;right:-5px;bottom:-5px;width:20px;height:20px;border-radius:50%;background:var(--ok);display:none;place-items:center;border:2px solid var(--ink)}
+.slot.found .chk{display:grid}
+.slot .q{position:absolute;font-family:var(--f-cond);font-weight:800;color:var(--muted);font-size:18px}
+.slot.found .q{display:none}
+
+.actions{display:flex;gap:10px}
+.btn{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;border-radius:14px;padding:12px 14px;
+  font-family:var(--f-cond);font-weight:800;font-size:19px;letter-spacing:.06em;text-transform:uppercase;transition:transform .12s}
+.btn:active{transform:scale(.96)}
+.btn svg{width:22px;height:22px}
+.btn-hint{background:var(--panel);border:2px solid var(--uv);color:var(--uv)}
+.btn-hint:disabled{opacity:.4;cursor:default}
+.btn-ghost{flex:0 0 auto;background:var(--panel);border:2px solid var(--line);color:var(--muted)}
+.btn-main{background:var(--tape);color:var(--ink);box-shadow:0 5px 0 var(--tape-deep);font-size:22px;padding:14px 18px}
+.btn-main:active{box-shadow:0 2px 0 var(--tape-deep);transform:translateY(3px)}
+
+/* Overlays */
+.overlay{position:fixed;inset:0;z-index:10;display:grid;place-items:center;overflow-y:auto;background:rgba(6,8,11,.88);backdrop-filter:blur(4px);
+  padding-block:max(20px,env(safe-area-inset-top,0px)) max(20px,env(safe-area-inset-bottom,0px));
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.card{width:100%;max-width:440px;background:var(--panel);border:2px solid var(--line);border-radius:22px;overflow:hidden;animation:pop .45s cubic-bezier(.3,1.4,.5,1)}
+@keyframes pop{from{transform:scale(.9);opacity:0}}
+.card-tape{height:30px;display:flex;align-items:center;justify-content:center;overflow:hidden;white-space:nowrap;
+  background:var(--tape);color:var(--ink);font-family:var(--f-cond);font-weight:800;letter-spacing:.18em;font-size:13px;transform:rotate(-2deg) scale(1.06);margin-top:8px}
+.card-body{padding:18px 22px 24px;display:flex;flex-direction:column;gap:14px;align-items:center;text-align:center}
+.eyebrow{font-family:var(--f-cond);font-weight:600;font-size:13px;letter-spacing:.18em;text-transform:uppercase;color:var(--muted)}
+.big-title{margin:0;font-family:var(--f-stencil);font-weight:400;font-size:clamp(40px,12vw,58px);line-height:.92;color:var(--tape);text-wrap:balance}
+.big-title em{display:block;font-style:normal;color:var(--text);font-size:.5em;letter-spacing:.04em}
+.lead{margin:0;font-size:16px;line-height:1.5;color:var(--text);max-width:34ch}
+.lead strong{color:var(--tape)}
+.rules{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px;width:100%;text-align:left}
+.rules li{display:flex;gap:10px;align-items:center;background:var(--panel-2);border-radius:12px;padding:9px 12px;font-size:14.5px;line-height:1.35}
+.rules svg{flex:none;width:28px;height:28px}
+.hero-badge{width:108px;height:108px}
+
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;width:100%}
+.stat{background:var(--panel-2);border-radius:12px;padding:8px 4px}
+.stat b{display:block;font-family:var(--f-cond);font-weight:800;font-size:24px;color:var(--tape);font-variant-numeric:tabular-nums}
+.stat small{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.1em;font-weight:800}
+
+.voucher{width:100%;position:relative;background:var(--tape);color:var(--ink);border-radius:16px;padding:16px 18px;text-align:left;display:grid;grid-template-columns:1fr auto;gap:4px 12px;align-items:center}
+.voucher::before,.voucher::after{content:"";position:absolute;top:50%;width:22px;height:22px;border-radius:50%;background:var(--panel);transform:translateY(-50%)}
+.voucher::before{left:-11px}.voucher::after{right:-11px}
+.voucher .v-kicker{grid-column:1/-1;font-family:var(--f-cond);font-weight:800;letter-spacing:.16em;font-size:12px;text-transform:uppercase;opacity:.75}
+.voucher .v-title{font-family:var(--f-stencil);font-size:30px;line-height:1}
+.voucher .v-value{font-family:var(--f-cond);font-weight:800;font-size:34px;line-height:1;text-align:right}
+.voucher .v-code{grid-column:1/-1;margin-top:6px;border-top:2px dashed rgba(10,12,16,.45);padding-top:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.voucher .v-code code{font-family:var(--f-cond);font-weight:800;font-size:22px;letter-spacing:.12em;background:var(--ink);color:var(--tape);padding:4px 10px;border-radius:8px;user-select:text;-webkit-user-select:text}
+.voucher .v-where{grid-column:1/-1;font-size:13px;font-weight:800;line-height:1.35}
+.stamp{font-family:var(--f-cond);font-weight:800;font-size:12px;letter-spacing:.14em;border:2px solid var(--ink);border-radius:6px;padding:2px 6px;transform:rotate(-6deg)}
+
+.dog-card{width:150px;height:128px}
+@media (max-height:640px){ .tray{gap:4px} .btn{padding:9px 12px;font-size:17px} .hud-title b{font-size:22px} .badge{width:44px;height:44px} }
+@media (prefers-reduced-motion:reduce){ *{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important} }
+</style>
+
+<!-- Símbolos reutilizados (cena + bandeja) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="badge" viewBox="0 0 100 100">
+      <circle cx="50" cy="50" r="48" fill="#0A0C10" stroke="#FFC72C" stroke-width="4"/>
+      <circle cx="50" cy="50" r="40" fill="none" stroke="#FFC72C" stroke-width="1.5" stroke-dasharray="3 4"/>
+      <path d="M50 4v10M50 86v10M4 50h10M86 50h10" stroke="#FFC72C" stroke-width="3"/>
+      <text x="50" y="57" text-anchor="middle" font-family="Saira Stencil One, Arial Black, sans-serif" font-size="34" fill="#F2F4F7">CSI</text>
+      <rect x="24" y="62" width="52" height="15" rx="2" fill="#FFC72C" transform="skewX(-12) translate(13 0)"/>
+      <text x="50" y="74" text-anchor="middle" font-family="Saira Condensed, Arial Narrow, sans-serif" font-weight="800" font-style="italic" font-size="14" fill="#0A0C10" letter-spacing="2">RUN</text>
+    </symbol>
+    <symbol id="ic-paw" viewBox="0 0 48 48">
+      <ellipse cx="24" cy="31" rx="11" ry="9" fill="#8A5A2E"/>
+      <ellipse cx="11" cy="20" rx="4.5" ry="6" fill="#8A5A2E" transform="rotate(-20 11 20)"/>
+      <ellipse cx="19" cy="13" rx="4.5" ry="6" fill="#8A5A2E"/>
+      <ellipse cx="29" cy="13" rx="4.5" ry="6" fill="#8A5A2E"/>
+      <ellipse cx="37" cy="20" rx="4.5" ry="6" fill="#8A5A2E" transform="rotate(20 37 20)"/>
+    </symbol>
+    <symbol id="ic-ribbon" viewBox="0 0 48 48">
+      <polygon points="6,4 20,4 30,34 23,42" fill="#FFC72C"/>
+      <polygon points="42,4 28,4 18,34 25,42" fill="#E8B21E"/>
+      <path d="M10 4l13 38M38 4L25 42" stroke="#0A0C10" stroke-width="2.5"/>
+      <circle cx="24" cy="40" r="4" fill="#C9D1DA" stroke="#0A0C10" stroke-width="1.5"/>
+    </symbol>
+    <symbol id="ic-shoe" viewBox="0 0 48 48">
+      <path d="M3 31c0-6 3-10 9-10h7l6-8c2-2 5-2 7 0l3 7c6 1 10 5 10 11z" fill="#FFC72C"/>
+      <path d="M21 21l4-5M24 23l4-5M27 25l4-5" stroke="#0A0C10" stroke-width="2" stroke-linecap="round"/>
+      <rect x="2" y="30" width="44" height="7" rx="3.5" fill="#1A1E25"/>
+      <path d="M6 37v-2M12 37v-2M18 37v-2M24 37v-2M30 37v-2M36 37v-2M42 37v-2" stroke="#4A5260" stroke-width="1.5"/>
+      <path d="M3 27h10" stroke="#0A0C10" stroke-width="2"/>
+    </symbol>
+    <symbol id="ic-watch" viewBox="0 0 48 48">
+      <rect x="20" y="3" width="8" height="6" rx="2" fill="#C9D1DA"/>
+      <rect x="34" y="9" width="6" height="5" rx="1.5" fill="#C9D1DA" transform="rotate(40 37 11)"/>
+      <circle cx="24" cy="27" r="17" fill="#F2F4F7" stroke="#1A1E25" stroke-width="4"/>
+      <circle cx="24" cy="27" r="12.5" fill="none" stroke="#FFC72C" stroke-width="2.5" stroke-dasharray="2 3.5"/>
+      <path d="M24 27V17M24 27l7 4" stroke="#FF5A4E" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="24" cy="27" r="2.5" fill="#1A1E25"/>
+    </symbol>
+    <symbol id="ic-bib" viewBox="0 0 48 48">
+      <rect x="5" y="8" width="38" height="32" rx="3" fill="#F2F4F7"/>
+      <rect x="5" y="8" width="38" height="9" rx="3" fill="#FFC72C"/>
+      <rect x="5" y="14" width="38" height="3" fill="#FFC72C"/>
+      <text x="24" y="15.5" text-anchor="middle" font-family="Saira Condensed, Arial Narrow, sans-serif" font-weight="800" font-size="7" fill="#0A0C10" letter-spacing="1">KIDS</text>
+      <text x="24" y="34" text-anchor="middle" font-family="Saira Condensed, Arial Narrow, sans-serif" font-weight="800" font-size="17" fill="#0A0C10">042</text>
+      <circle cx="9" cy="21" r="1.6" fill="#9AA6B5"/><circle cx="39" cy="21" r="1.6" fill="#9AA6B5"/>
+      <circle cx="9" cy="36" r="1.6" fill="#9AA6B5"/><circle cx="39" cy="36" r="1.6" fill="#9AA6B5"/>
+    </symbol>
+    <symbol id="ic-print" viewBox="0 0 48 48">
+      <g fill="none" stroke="#C9D3DE" stroke-width="2.2" stroke-linecap="round">
+        <path d="M24 10c-9 0-15 7-15 16v8"/><path d="M24 10c9 0 15 7 15 16v6"/>
+        <path d="M24 15c-6 0-10 5-10 11v10"/><path d="M24 15c6 0 10 5 10 11v9"/>
+        <path d="M24 20c-3 0-5 3-5 6v13"/><path d="M24 20c3 0 5 3 5 6v11"/>
+        <path d="M24 25v16"/><path d="M14 40c-1-2-1-4-1-5"/><path d="M34 41c0-2 1-3 1-5"/>
+      </g>
+    </symbol>
+    <symbol id="ic-lens" viewBox="0 0 24 24">
+      <circle cx="10" cy="10" r="6.5" fill="none" stroke="currentColor" stroke-width="2.6"/>
+      <path d="M15 15l6 6" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="ic-clock" viewBox="0 0 24 24">
+      <circle cx="12" cy="13" r="8.5" fill="none" stroke="currentColor" stroke-width="2.4"/>
+      <path d="M12 13V8.5M10 2.5h4" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="ic-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="#0A0C10" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="ic-tap" viewBox="0 0 32 32">
+      <circle cx="16" cy="16" r="15" fill="#1C232C"/>
+      <circle cx="16" cy="16" r="6" fill="#FFC72C"/><circle cx="16" cy="16" r="11" fill="none" stroke="#FFC72C" stroke-width="2" stroke-dasharray="3 3"/>
+    </symbol>
+    <symbol id="dog" viewBox="0 0 140 120">
+      <ellipse cx="70" cy="98" rx="36" ry="20" fill="#A86A33"/>
+      <ellipse cx="42" cy="38" rx="11" ry="22" fill="#6E4321" transform="rotate(18 42 38)"/>
+      <ellipse cx="98" cy="38" rx="11" ry="22" fill="#6E4321" transform="rotate(-18 98 38)"/>
+      <circle cx="70" cy="50" r="30" fill="#C98A4B"/>
+      <ellipse cx="70" cy="63" rx="17" ry="13" fill="#F1D3A8"/>
+      <ellipse cx="70" cy="56" rx="6.5" ry="5" fill="#15171B"/>
+      <circle cx="58" cy="44" r="4.5" fill="#15171B"/><circle cx="82" cy="44" r="4.5" fill="#15171B"/>
+      <circle cx="59.5" cy="42.5" r="1.4" fill="#fff"/><circle cx="83.5" cy="42.5" r="1.4" fill="#fff"/>
+      <path d="M61 66q9 7 18 0" fill="none" stroke="#15171B" stroke-width="2.4" stroke-linecap="round"/>
+      <ellipse cx="73" cy="72" rx="4.5" ry="5.5" fill="#FF7A8A"/>
+      <path d="M44 78q26 12 52 0v6q-26 12-52 0z" fill="#FFC72C"/>
+      <path d="M64 84l6 12 6-12" fill="none" stroke="#1A1E25" stroke-width="3"/>
+      <circle cx="70" cy="101" r="11" fill="#FFD34D" stroke="#D9A400" stroke-width="3"/>
+      <text x="70" y="106" text-anchor="middle" font-family="Saira Condensed, Arial Narrow, sans-serif" font-weight="800" font-size="14" fill="#8A6200">1</text>
+    </symbol>
+  </defs>
+</svg>
+
+<main class="app" id="app">
+  <header class="hud">
+    <svg class="badge" role="img" aria-label="CSI Run"><use href="#badge"/></svg>
+    <div class="hud-title"><small>Corrida Kids · CSI Run</small><b>PERITO KIDS</b></div>
+    <div class="timer" id="timer" aria-live="off"><svg><use href="#ic-clock"/></svg><span id="timeTxt">03:00</span></div>
+  </header>
+
+  <div class="progress">
+    <div class="progress-label">PISTAS <span id="progTxt">0/6</span></div>
+    <div class="bar"><i class="tape-bg" id="progBar"></i></div>
+  </div>
+
+  <div class="scene-wrap">
+    <svg class="scene" id="scene" viewBox="0 76 400 444" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Cena da linha de chegada com pistas escondidas">
+      <defs>
+        <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0B1220"/><stop offset="1" stop-color="#1B2638"/></linearGradient>
+        <linearGradient id="grass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#12201A"/><stop offset="1" stop-color="#1A3024"/></linearGradient>
+        <linearGradient id="road" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#22272F"/><stop offset="1" stop-color="#33383F"/></linearGradient>
+        <radialGradient id="glow"><stop offset="0" stop-color="#FFE9A8" stop-opacity=".55"/><stop offset="1" stop-color="#FFE9A8" stop-opacity="0"/></radialGradient>
+        <linearGradient id="cone" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFE9A8" stop-opacity=".22"/><stop offset="1" stop-color="#FFE9A8" stop-opacity="0"/></linearGradient>
+        <pattern id="checker" width="8" height="8" patternUnits="userSpaceOnUse"><rect width="8" height="8" fill="#F2F4F7"/><rect width="4" height="4" fill="#0A0C10"/><rect x="4" y="4" width="4" height="4" fill="#0A0C10"/></pattern>
+        <path id="tapeLow" d="M-30 446 L430 514"/>
+        <path id="tapeHigh" d="M40 236 Q86 256 132 246"/>
+      </defs>
+
+      <!-- céu -->
+      <rect width="400" height="520" fill="url(#sky)"/>
+      <g fill="#DCE6F5"><circle cx="80" cy="88" r="1.2"/><circle cx="120" cy="124" r="1"/><circle cx="300" cy="92" r="1.3"/><circle cx="350" cy="130" r="1"/><circle cx="380" cy="96" r="1.2"/><circle cx="160" cy="98" r="1"/><circle cx="90" cy="110" r="1.1"/></g>
+      <circle cx="236" cy="104" r="16" fill="#F1E7C4"/><circle cx="230" cy="99" r="3.5" fill="#E1D5AE"/><circle cx="242" cy="110" r="2.5" fill="#E1D5AE"/>
+
+      <!-- morros e cidade (Pedra Branca) -->
+      <path d="M0 200 Q90 140 190 190 Q290 150 400 196 L400 240 L0 240Z" fill="#111A27"/>
+      <g fill="#162131">
+        <rect x="18" y="176" width="26" height="60"/><rect x="48" y="160" width="20" height="76"/><rect x="72" y="184" width="30" height="52"/>
+        <rect x="292" y="168" width="24" height="68"/><rect x="320" y="152" width="22" height="84"/><rect x="346" y="178" width="34" height="58"/>
+      </g>
+      <g fill="#FFC72C" opacity=".5">
+        <rect x="24" y="184" width="4" height="4"/><rect x="34" y="196" width="4" height="4"/><rect x="54" y="170" width="4" height="4"/><rect x="58" y="190" width="4" height="4"/><rect x="80" y="194" width="4" height="4"/>
+        <rect x="298" y="178" width="4" height="4"/><rect x="326" y="164" width="4" height="4"/><rect x="332" y="186" width="4" height="4"/><rect x="354" y="188" width="4" height="4"/><rect x="366" y="200" width="4" height="4"/>
+      </g>
+      <g fill="#0F1C17"><circle cx="120" cy="228" r="16"/><circle cx="140" cy="222" r="12"/><circle cx="262" cy="224" r="14"/><circle cx="284" cy="230" r="16"/><circle cx="8" cy="230" r="14"/><circle cx="392" cy="228" r="14"/></g>
+
+      <!-- chão -->
+      <rect y="232" width="400" height="288" fill="url(#grass)"/>
+      <polygon points="168,232 232,232 372,520 28,520" fill="url(#road)"/>
+      <path d="M200 236 V520" stroke="#4A515C" stroke-width="3" stroke-dasharray="14 14"/>
+      <path d="M168 232 L28 520 M232 232 L372 520" stroke="#F2F4F7" stroke-opacity=".25" stroke-width="2"/>
+
+      <!-- poste de luz -->
+      <polygon points="41,158 -30,390 112,390" fill="url(#cone)"/>
+      <rect x="38" y="150" width="6" height="226" fill="#3A424E"/>
+      <path d="M30 150h22l-4 -8h-14z" fill="#3A424E"/>
+      <circle cx="41" cy="154" r="40" fill="url(#glow)"/>
+      <circle cx="41" cy="154" r="5" fill="#FFF4CC"/>
+
+      <!-- arco de chegada -->
+      <rect x="126" y="150" width="11" height="140" fill="#1A1E25" stroke="#3A424E"/>
+      <rect x="263" y="150" width="11" height="140" fill="#1A1E25" stroke="#3A424E"/>
+      <rect x="114" y="140" width="172" height="38" rx="4" fill="#0A0C10" stroke="#FFC72C" stroke-width="2.5"/>
+      <text x="200" y="168" text-anchor="middle" font-family="Saira Stencil One, Arial Black, sans-serif" font-size="25" fill="#FFC72C" letter-spacing="2">CHEGADA</text>
+      <rect x="114" y="178" width="172" height="8" fill="url(#checker)"/>
+      <rect x="168" y="286" width="64" height="8" fill="url(#checker)" opacity=".75"/>
+
+      <!-- cone de sinalização -->
+      <g transform="translate(262 336)"><polygon points="0,-18 9,8 -9,8" fill="#FF8A2B"/><rect x="-12" y="8" width="24" height="4" rx="1" fill="#C25E12"/><path d="M-4 -6h8" stroke="#F2F4F7" stroke-width="3"/></g>
+
+      <!-- pódio / premiação -->
+      <rect x="290" y="236" width="5" height="66" fill="#5C6676"/><rect x="371" y="236" width="5" height="66" fill="#5C6676"/>
+      <rect x="286" y="232" width="94" height="7" rx="2" fill="#7D8899"/>
+      <path d="M307 239v10M332 239v10M357 239v10" stroke="#9AA6B5" stroke-width="2"/>
+      <path d="M302 249l5 14 5-14" fill="none" stroke="#4DB8FF" stroke-width="3"/><circle cx="307" cy="270" r="8.5" fill="#C9D1DA" stroke="#8E99A8" stroke-width="2.5"/>
+      <path d="M352 249l5 14 5-14" fill="none" stroke="#4DB8FF" stroke-width="3"/><circle cx="357" cy="270" r="8.5" fill="#C98446" stroke="#8E5A2A" stroke-width="2.5"/>
+      <path d="M329 249q3 5 6 0" fill="none" stroke="#9AA6B5" stroke-width="2"/>
+      <rect x="282" y="300" width="100" height="48" rx="3" fill="#232B37" stroke="#3A4352"/>
+      <rect x="282" y="300" width="100" height="6" fill="#FFC72C"/>
+      <text x="322" y="335" text-anchor="middle" font-family="Saira Condensed, Arial Narrow, sans-serif" font-weight="800" font-size="11" fill="#9AA6B5" letter-spacing="1.5">PREMIAÇÃO</text>
+
+      <!-- banco -->
+      <rect x="292" y="388" width="96" height="6" rx="2" fill="#5A3E2A"/>
+      <rect x="292" y="398" width="96" height="6" rx="2" fill="#5A3E2A"/>
+
+      <!-- cão escondido atrás do arbusto (aparece no final) -->
+      <g class="dog-hide" id="dogHide"><use href="#dog" x="40" y="262" width="80" height="70"/></g>
+
+      <!-- arbusto -->
+      <g>
+        <circle cx="32" cy="352" r="22" fill="#1C5230"/>
+        <circle cx="52" cy="336" r="28" fill="#21603A"/>
+        <circle cx="88" cy="330" r="30" fill="#267043"/>
+        <circle cx="70" cy="314" r="24" fill="#2D7E4C"/>
+        <circle cx="110" cy="348" r="20" fill="#21603A"/>
+        <circle cx="74" cy="356" r="22" fill="#1C5230"/>
+      </g>
+      <path class="tail" d="M126 346 q12 -4 12 -20" fill="none" stroke="#A86A33" stroke-width="7" stroke-linecap="round"/>
+
+      <!-- ===== EVIDÊNCIAS ===== -->
+      <g class="ev" data-id="fita">
+        <use class="art" href="#ic-ribbon" x="-15" y="-15" width="30" height="30" transform="translate(58 296) rotate(18)"/>
+        <circle class="hit" cx="58" cy="296" r="24"/>
+      </g>
+
+      <g class="ev" data-id="cronometro">
+        <use class="art" href="#ic-watch" x="-12" y="-12" width="24" height="24" transform="translate(162 318) rotate(-24)"/>
+        <circle class="hit" cx="162" cy="318" r="22"/>
+      </g>
+
+      <g class="ev" data-id="digital">
+        <use class="art" href="#ic-print" x="-12" y="-12" width="24" height="24" transform="translate(360 326) rotate(10)"/>
+        <circle class="hit" cx="360" cy="326" r="20"/>
+      </g>
+
+      <g class="ev" data-id="tenis">
+        <use class="art" href="#ic-shoe" x="-18" y="-18" width="36" height="36" transform="translate(336 424) rotate(-8)"/>
+        <circle class="hit" cx="336" cy="424" r="24"/>
+      </g>
+      <!-- pernas do banco por cima do tênis -->
+      <rect x="300" y="394" width="5" height="42" fill="#3E2B1E"/><rect x="374" y="394" width="5" height="42" fill="#3E2B1E"/>
+      <rect x="292" y="402" width="96" height="7" rx="2" fill="#6B4A32"/>
+
+      <g class="ev" data-id="pegadas">
+        <use class="art" href="#ic-paw" x="-8" y="-8" width="16" height="16" transform="translate(252 462) rotate(-40)"/>
+        <use class="art" href="#ic-paw" x="-8" y="-8" width="16" height="16" transform="translate(222 438) rotate(-50)"/>
+        <use class="art" href="#ic-paw" x="-8" y="-8" width="16" height="16" transform="translate(194 414) rotate(-40)"/>
+        <use class="art" href="#ic-paw" x="-8" y="-8" width="16" height="16" transform="translate(166 394) rotate(-55)"/>
+        <use class="art" href="#ic-paw" x="-8" y="-8" width="16" height="16" transform="translate(140 374) rotate(-50)"/>
+        <circle class="hit" cx="252" cy="462" r="16"/><circle class="hit" cx="222" cy="438" r="16"/><circle class="hit" cx="194" cy="414" r="16"/>
+        <circle class="hit" cx="166" cy="394" r="16"/><circle class="hit" cx="140" cy="374" r="16"/>
+      </g>
+
+      <g class="ev" data-id="numero">
+        <use class="art" href="#ic-bib" x="-20" y="-20" width="40" height="40" transform="translate(84 470) rotate(-18)"/>
+        <circle class="hit" cx="84" cy="470" r="26"/>
+      </g>
+
+      <!-- fitas de isolamento (por cima, não clicáveis) -->
+      <g class="tape-path">
+        <use href="#tapeLow" stroke="#FFC72C" stroke-width="20" fill="none"/>
+        <use href="#tapeLow" stroke="#0A0C10" stroke-width="20" stroke-opacity=".12" stroke-dasharray="2 46" fill="none"/>
+        <text font-family="Saira Condensed, Arial Narrow, sans-serif" font-weight="800" font-size="11" fill="#0A0C10" letter-spacing="1.6" dy="4">
+          <textPath href="#tapeLow">CENA DO CRIME · NÃO ULTRAPASSE · CSI RUN · CENA DO CRIME · NÃO ULTRAPASSE · CSI RUN</textPath>
+        </text>
+        <use href="#tapeHigh" stroke="#FFC72C" stroke-width="11" fill="none"/>
+        <text font-family="Saira Condensed, Arial Narrow, sans-serif" font-weight="800" font-size="7" fill="#0A0C10" letter-spacing="1" dy="2.5">
+          <textPath href="#tapeHigh" startOffset="4">CENA DO CRIME · CSI</textPath>
+        </text>
+      </g>
+
+      <g id="fx"></g>
+    </svg>
+
+    <div class="toast" id="toast" role="status" aria-live="polite">
+      <div class="num" id="toastNum">1</div>
+      <div><b id="toastName">Pista</b><p id="toastFact"></p></div>
+    </div>
+  </div>
+
+  <div class="tray" id="tray" aria-label="Evidências"></div>
+
+  <div class="actions">
+    <button class="btn btn-hint" id="btnHint"><svg><use href="#ic-lens"/></svg><span id="hintTxt">Dica (3)</span></button>
+    <button class="btn btn-ghost" id="btnRestart" aria-label="Recomeçar">Recomeçar</button>
+  </div>
+</main>
+
+<!-- Tela inicial -->
+<div class="overlay" id="ovStart">
+  <div class="card">
+    <div class="card-tape">CENA DO CRIME · NÃO ULTRAPASSE · CENA DO CRIME · NÃO ULTRAPASSE</div>
+    <div class="card-body">
+      <svg class="hero-badge" role="img" aria-label="CSI Run"><use href="#badge"/></svg>
+      <div class="eyebrow" id="evtLine">Corrida Kids · 06.12.2026 · Pedra Branca</div>
+      <h1 class="big-title">PERITO KIDS<em>o mistério da medalha</em></h1>
+      <p class="lead">A <strong>medalha de ouro</strong> sumiu da linha de chegada! Ajude a Polícia Científica a encontrar as <strong>6 pistas</strong> escondidas na cena.</p>
+      <ul class="rules">
+        <li><svg><use href="#ic-tap"/></svg>Toque nas pistas que você encontrar na imagem.</li>
+        <li><svg style="color:var(--uv)"><use href="#ic-lens"/></svg>Ficou difícil? A lupa mostra onde procurar.</li>
+        <li><svg style="color:var(--tape)"><use href="#ic-clock"/></svg><span>Você tem <b id="rulesTime">3 minutos</b>. Resolva o caso e ganhe um voucher!</span></li>
+      </ul>
+      <button class="btn btn-main" id="btnStart" style="width:100%">Começar investigação</button>
+    </div>
+  </div>
+</div>
+
+<!-- Vitória -->
+<div class="overlay" id="ovWin" hidden>
+  <div class="card">
+    <div class="card-tape">CASO ENCERRADO · CASO ENCERRADO · CASO ENCERRADO · CASO ENCERRADO</div>
+    <div class="card-body">
+      <svg class="dog-card" role="img" aria-label="Faro, o cão farejador, com a medalha"><use href="#dog"/></svg>
+      <div class="eyebrow">Culpado encontrado</div>
+      <h2 class="big-title" style="font-size:clamp(34px,10vw,46px)">Foi o Faro!</h2>
+      <p class="lead">As pegadas e a fita levaram até o arbusto. Lá estava o <strong>Faro, o cão farejador</strong>, abraçado na medalha brilhante. Ele só queria ganhar uma também!</p>
+      <div class="stats">
+        <div class="stat"><b id="stTime">00:00</b><small>Tempo</small></div>
+        <div class="stat"><b id="stFound">6/6</b><small>Pistas</small></div>
+        <div class="stat"><b id="stHints">0</b><small>Dicas</small></div>
+      </div>
+      <div class="voucher" id="voucher">
+        <div class="v-kicker">Prêmio do Perito Kids</div>
+        <div class="v-title" id="vTitle">VOUCHER</div>
+        <div class="v-value" id="vValue">10% OFF</div>
+        <div class="v-where" id="vWhere">Mostre esta tela no estande dos patrocinadores.</div>
+        <div class="v-code"><code id="vCode">CSIKIDS-0000</code><span class="stamp">PERÍCIA OK</span></div>
+      </div>
+      <button class="btn btn-main" id="btnAgain" style="width:100%">Jogar novamente</button>
+    </div>
+  </div>
+</div>
+
+<!-- Tempo esgotado -->
+<div class="overlay" id="ovLose" hidden>
+  <div class="card">
+    <div class="card-tape">TEMPO ESGOTADO · TEMPO ESGOTADO · TEMPO ESGOTADO · TEMPO ESGOTADO</div>
+    <div class="card-body">
+      <svg class="hero-badge" role="img" aria-label="CSI Run"><use href="#badge"/></svg>
+      <h2 class="big-title" style="font-size:clamp(34px,10vw,46px)">Quase lá!</h2>
+      <p class="lead">Você achou <strong id="loseFound">0 de 6</strong> pistas. Todo perito confere a cena mais de uma vez. Bora tentar de novo?</p>
+      <button class="btn btn-main" id="btnRetry" style="width:100%">Tentar de novo</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ============ CONFIGURAÇÃO (edite aqui) ============ */
+const CONFIG = {
+  tempoSegundos: 180,
+  dicas: 3,
+  evento: 'Corrida Kids · 06.12.2026 · Pedra Branca',
+  voucher: {
+    titulo: 'VOUCHER',
+    valor: '10% OFF',
+    local: 'Mostre esta tela no estande dos patrocinadores.',
+    prefixo: 'CSIKIDS',
+    codigoFixo: null   // ex.: 'CSIKIDS10' para um código único que a equipe valida
+  }
+};
+
+/* ============ PISTAS ============ */
+const EVIDENCES = [
+  { id:'pegadas',    icon:'ic-paw',    x:196, y:416, nome:'Pegadas de patinhas', fato:'Quatro dedinhos e uma almofada: quem passou aqui andava de quatro patas!' },
+  { id:'fita',       icon:'ic-ribbon', x:58,  y:296, nome:'Fita da medalha',     fato:'A fita ficou presa no galho. Ela mostra para onde a medalha foi levada.' },
+  { id:'tenis',      icon:'ic-shoe',   x:336, y:424, nome:'Tênis perdido',       fato:'Cada sola deixa um desenho diferente no chão. Peritos comparam esses desenhos.' },
+  { id:'cronometro', icon:'ic-watch',  x:162, y:318, nome:'Cronômetro parado',   fato:'Ele parou às 07:42. A hora ajuda a montar a linha do tempo do caso.' },
+  { id:'numero',     icon:'ic-bib',    x:84,  y:470, nome:'Número de peito',     fato:'O corredor KIDS 042 estava aqui. Ele pode ser uma testemunha!' },
+  { id:'digital',    icon:'ic-print',  x:360, y:326, nome:'Impressão digital',   fato:'Ninguém tem digital igual, nem gêmeos. Peritos usam um pó especial para revelar.' }
+];
+
+const $ = id => document.getElementById(id);
+const NS = 'http://www.w3.org/2000/svg';
+const scene = $('scene'), fx = $('fx');
+let state, tick, toastTimer, audio;
+
+/* bandeja */
+$('tray').innerHTML = EVIDENCES.map(e =>
+  `<div class="slot" data-slot="${e.id}" title="${e.nome}"><svg viewBox="0 0 48 48"><use href="#${e.icon}"/></svg><span class="q">?</span><span class="chk"><svg viewBox="0 0 24 24" style="width:14px;height:14px;filter:none"><use href="#ic-check"/></svg></span></div>`
+).join('');
+$('evtLine').textContent = CONFIG.evento;
+$('rulesTime').textContent = Math.round(CONFIG.tempoSegundos/60) + ' minutos';
+
+const fmt = s => String(Math.floor(s/60)).padStart(2,'0') + ':' + String(s%60).padStart(2,'0');
+
+function reset(){
+  clearInterval(tick);
+  state = { found:[], left:CONFIG.tempoSegundos, hints:CONFIG.dicas, used:0, running:false };
+  fx.innerHTML = '';
+  document.querySelectorAll('.ev').forEach(g => g.classList.remove('found'));
+  document.querySelectorAll('.slot').forEach(s => s.classList.remove('found'));
+  $('dogHide').classList.remove('show');
+  $('toast').classList.remove('on');
+  render();
+}
+function render(){
+  const n = state.found.length, t = EVIDENCES.length;
+  $('progTxt').textContent = n + '/' + t;
+  $('progBar').style.width = (n/t*100) + '%';
+  $('timeTxt').textContent = fmt(state.left);
+  $('timer').classList.toggle('low', state.running && state.left <= 30);
+  $('hintTxt').textContent = 'Dica (' + state.hints + ')';
+  $('btnHint').disabled = !state.running || state.hints <= 0;
+}
+function start(){
+  reset();
+  ['ovStart','ovWin','ovLose'].forEach(id => $(id).hidden = true);
+  state.running = true;
+  initAudio();
+  render();
+  tick = setInterval(() => {
+    state.left--; render();
+    if (state.left <= 10 && state.left > 0) beep(880, .06);
+    if (state.left <= 0) lose();
+  }, 1000);
+}
+
+/* som */
+function initAudio(){ try{ audio = audio || new (window.AudioContext||window.webkitAudioContext)(); audio.resume && audio.resume(); }catch(e){ audio = null; } }
+function beep(f, d=.12, type='sine', delay=0){
+  if(!audio) return;
+  try{
+    const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + delay;
+    o.type = type; o.frequency.value = f; o.connect(g); g.connect(audio.destination);
+    g.gain.setValueAtTime(.0001,t); g.gain.exponentialRampToValueAtTime(.18,t+.01); g.gain.exponentialRampToValueAtTime(.0001,t+d);
+    o.start(t); o.stop(t+d+.02);
+  }catch(e){}
+}
+
+/* coordenadas da cena */
+function toSvg(evt){
+  const p = scene.createSVGPoint(); p.x = evt.clientX; p.y = evt.clientY;
+  return p.matrixTransform(scene.getScreenCTM().inverse());
+}
+function el(tag, attrs){ const n = document.createElementNS(NS, tag); for(const k in attrs) n.setAttribute(k, attrs[k]); return n; }
+
+function marker(x, y, num){
+  const g = el('g', { transform:`translate(${x} ${y})` });
+  const inner = el('g', { class:'marker' });
+  inner.appendChild(el('polygon', { points:'-11,4 -6,-18 6,-18 11,4', fill:'#FFC72C', stroke:'#0A0C10', 'stroke-width':'1.5' }));
+  const t = el('text', { x:0, y:0, 'text-anchor':'middle', 'font-family':'Saira Condensed, Arial Narrow, sans-serif', 'font-weight':'800', 'font-size':'15', fill:'#0A0C10' });
+  t.textContent = num; inner.appendChild(t); g.appendChild(inner); fx.appendChild(g);
+}
+function ring(cls, x, y, ms){
+  const c = el('circle', { class:cls, cx:x, cy:y, r:cls==='hint-ring'?22:6 });
+  fx.appendChild(c); setTimeout(() => c.remove(), ms);
+}
+
+function find(id){
+  if(!state.running || state.found.includes(id)) return;
+  const e = EVIDENCES.find(v => v.id === id);
+  state.found.push(id);
+  const num = state.found.length;
+  document.querySelector(`.ev[data-id="${id}"]`).classList.add('found');
+  document.querySelector(`.slot[data-slot="${id}"]`).classList.add('found');
+  ring('burst', e.x, e.y, 650);
+  marker(e.x + 20, e.y - 14, num);
+  beep(660,.1,'triangle'); beep(990,.14,'triangle',.09);
+  showToast(num, e);
+  render();
+  if (state.found.length === EVIDENCES.length) win();
+}
+function showToast(num, e){
+  $('toastNum').textContent = num; $('toastName').textContent = e.nome; $('toastFact').textContent = e.fato;
+  const t = $('toast'); t.classList.add('on');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), 3600);
+}
+
+document.querySelectorAll('.ev').forEach(g => g.addEventListener('click', ev => { ev.stopPropagation(); find(g.dataset.id); }));
+scene.addEventListener('click', ev => {
+  if(!state.running) return;
+  const p = toSvg(ev); ring('miss', p.x, p.y, 520); beep(180,.08,'square');
+});
+
+$('btnHint').addEventListener('click', () => {
+  if(!state.running || state.hints <= 0) return;
+  const left = EVIDENCES.filter(e => !state.found.includes(e.id));
+  if(!left.length) return;
+  const e = left[Math.floor(Math.random()*left.length)];
+  state.hints--; state.used++;
+  ring('hint-ring', e.x, e.y, 2300);
+  beep(520,.18,'sine'); beep(780,.18,'sine',.12);
+  render();
+});
+
+function code(){
+  const v = CONFIG.voucher;
+  if (v.codigoFixo) return v.codigoFixo;
+  const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let s = ''; for(let i=0;i<4;i++) s += abc[Math.floor(Math.random()*abc.length)];
+  return v.prefixo + '-' + s;
+}
+function win(){
+  state.running = false; clearInterval(tick); render();
+  $('dogHide').classList.add('show');
+  [523,659,784,1047].forEach((f,i) => beep(f,.22,'triangle',i*.13));
+  $('stTime').textContent = fmt(CONFIG.tempoSegundos - state.left);
+  $('stFound').textContent = EVIDENCES.length + '/' + EVIDENCES.length;
+  $('stHints').textContent = state.used;
+  $('vTitle').textContent = CONFIG.voucher.titulo;
+  $('vValue').textContent = CONFIG.voucher.valor;
+  $('vWhere').textContent = CONFIG.voucher.local;
+  $('vCode').textContent = code();
+  setTimeout(() => { $('ovWin').hidden = false; }, 1500);
+}
+function lose(){
+  state.running = false; clearInterval(tick); render();
+  beep(300,.25,'sawtooth'); beep(200,.35,'sawtooth',.2);
+  $('loseFound').textContent = state.found.length + ' de ' + EVIDENCES.length;
+  $('ovLose').hidden = false;
+}
+
+$('btnStart').addEventListener('click', start);
+$('btnAgain').addEventListener('click', start);
+$('btnRetry').addEventListener('click', start);
+$('btnRestart').addEventListener('click', start);
+
+reset();
+</script>
+
+</body>
+</html>
