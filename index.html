@@ -140,9 +140,9 @@ button:focus-visible{outline:3px solid var(--uv);outline-offset:3px}
 .voucher::before,.voucher::after{content:"";position:absolute;top:50%;width:22px;height:22px;border-radius:50%;background:var(--panel);transform:translateY(-50%)}
 .voucher::before{left:-11px}.voucher::after{right:-11px}
 .voucher .v-kicker{grid-column:1/-1;font-family:var(--f-cond);font-weight:800;letter-spacing:.16em;font-size:12px;text-transform:uppercase;opacity:.75}
-.voucher .v-title{font-family:var(--f-stencil);font-size:30px;line-height:1}
+.voucher .v-title{grid-column:1/-1;font-family:var(--f-stencil);font-size:26px;line-height:1.1}
 .voucher .v-value{font-family:var(--f-cond);font-weight:800;font-size:34px;line-height:1;text-align:right}
-.voucher .v-code{grid-column:1/-1;margin-top:6px;border-top:2px dashed rgba(10,12,16,.45);padding-top:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.voucher .v-code{grid-column:1/-1;margin-top:6px;border-top:2px dashed rgba(10,12,16,.45);padding-top:10px;display:flex;justify-content:flex-end;align-items:center;gap:8px;flex-wrap:wrap}
 .voucher .v-code code{font-family:var(--f-cond);font-weight:800;font-size:22px;letter-spacing:.12em;background:var(--ink);color:var(--tape);padding:4px 10px;border-radius:8px;user-select:text;-webkit-user-select:text}
 .voucher .v-where{grid-column:1/-1;font-size:13px;font-weight:800;line-height:1.35}
 .stamp{font-family:var(--f-cond);font-weight:800;font-size:12px;letter-spacing:.14em;border:2px solid var(--ink);border-radius:6px;padding:2px 6px;transform:rotate(-6deg)}
@@ -416,7 +416,7 @@ button:focus-visible{outline:3px solid var(--uv);outline-offset:3px}
       <ul class="rules">
         <li><svg><use href="#ic-tap"/></svg>Toque nas pistas que você encontrar na imagem.</li>
         <li><svg style="color:var(--uv)"><use href="#ic-lens"/></svg>Ficou difícil? A lupa mostra onde procurar.</li>
-        <li><svg style="color:var(--tape)"><use href="#ic-clock"/></svg><span>Você tem <b id="rulesTime">3 minutos</b>. Resolva o caso e ganhe um voucher!</span></li>
+        <li><svg style="color:var(--tape)"><use href="#ic-clock"/></svg><span>Você tem <b id="rulesTime">3 minutos</b>. Resolva o caso e ganhe um brinde!</span></li>
       </ul>
       <button class="btn btn-main" id="btnStart" style="width:100%">Começar investigação</button>
     </div>
@@ -439,10 +439,8 @@ button:focus-visible{outline:3px solid var(--uv);outline-offset:3px}
       </div>
       <div class="voucher" id="voucher">
         <div class="v-kicker">Prêmio do Perito Kids</div>
-        <div class="v-title" id="vTitle">VOUCHER</div>
-        <div class="v-value" id="vValue">10% OFF</div>
-        <div class="v-where" id="vWhere">Mostre esta tela no estande dos patrocinadores.</div>
-        <div class="v-code"><code id="vCode">CSIKIDS-0000</code><span class="stamp">PERÍCIA OK</span></div>
+        <div class="v-title" id="vTitle">Retire seu brinde na barraca dos Aprovados</div>
+        <div class="v-code"><span class="stamp">PERÍCIA OK</span></div>
       </div>
       <button class="btn btn-main" id="btnAgain" style="width:100%">Jogar novamente</button>
     </div>
@@ -468,13 +466,7 @@ const CONFIG = {
   tempoSegundos: 180,
   dicas: 3,
   evento: 'Corrida Kids · 06.12.2026 · Pedra Branca',
-  voucher: {
-    titulo: 'VOUCHER',
-    valor: '10% OFF',
-    local: 'Mostre esta tela no estande dos patrocinadores.',
-    prefixo: 'CSIKIDS',
-    codigoFixo: null   // ex.: 'CSIKIDS10' para um código único que a equipe valida
-  }
+  premio: 'Retire seu brinde na barraca dos Aprovados'   // texto do ticket na tela de vitória
 };
 
 /* ============ PISTAS ============ */
@@ -601,13 +593,6 @@ $('btnHint').addEventListener('click', () => {
   render();
 });
 
-function code(){
-  const v = CONFIG.voucher;
-  if (v.codigoFixo) return v.codigoFixo;
-  const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  let s = ''; for(let i=0;i<4;i++) s += abc[Math.floor(Math.random()*abc.length)];
-  return v.prefixo + '-' + s;
-}
 function win(){
   state.running = false; clearInterval(tick); render();
   $('dogHide').classList.add('show');
@@ -615,10 +600,7 @@ function win(){
   $('stTime').textContent = fmt(CONFIG.tempoSegundos - state.left);
   $('stFound').textContent = EVIDENCES.length + '/' + EVIDENCES.length;
   $('stHints').textContent = state.used;
-  $('vTitle').textContent = CONFIG.voucher.titulo;
-  $('vValue').textContent = CONFIG.voucher.valor;
-  $('vWhere').textContent = CONFIG.voucher.local;
-  $('vCode').textContent = code();
+  $('vTitle').textContent = CONFIG.premio;
   setTimeout(() => { $('ovWin').hidden = false; }, 1500);
 }
 function lose(){
